@@ -1,0 +1,158 @@
+name: Validate plugin
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check manifest and MCP config
+        run: |
+          python3 - <<'EOF'
+          import glob, json, os, re, sys
+
+          errors = []
+          GLOB_FIELDS = ("skills", "rules", "agents", "commands")
+          PRODUCTION_URL = "https://docs.superhuman.com/apis/mcp"
+
+          def load_json(path):
+              try:
+                  with open(path, encoding="utf-8") as fh:
+                      return json.load(fh)
+              except OSError as exc:
+                  errors.append(f"{path}: {exc.strerror or exc}")
+                  return None
+              except json.JSONDecodeError as exc:
+                  errors.append(f"{path}: invalid JSON ({exc.msg})")
+                  return None
+
+          def is_url(value):
+              return value.startswith(("http://", "https://"))
+
+          def check_path(field, path, allow_glob=False):
+              if os.path.isabs(path) or ".." in path.split("/"):
+                  errors.append(f"plugin.json: {field} path {path} must be relative with no '..'")
+                  return False
+              # Cursor's schema allows glob patterns for these fields, not only literal paths.
+              if allow_glob and any(ch in path for ch in "*?["):
+                  if not glob.glob(path, recursive=True):
+                      errors.append(f"plugin.json: {field} pattern {path} matches no files")
+                      return False
+                  return True
+              if field == "logo":
+                  if not os.path.isfile(path):
+                      errors.append(f"plugin.json: {field} path {path} must be an existing file")
+                      return False
+                  return True
+              if not os.path.exists(path):
+                  errors.append(f"plugin.json: {field} path {path} does not exist")
+                  return False
+              return True
+
+          def collect_servers(config, source, from_file):
+              if not isinstance(config, dict):
+                  errors.append(f"{source}: MCP config must be a JSON object")
+                  return []
+              # A config file is always {"mcpServers": {name: server}}. An inline
+              # plugin.json value is that same object, or the server map itself.
+              if from_file or "mcpServers" in config:
+                  servers = config.get("mcpServers")
+                  if not isinstance(servers, dict):
+                      errors.append(f"{source}: mcpServers must be an object of servers")
+                      return []
+              else:
+                  servers = config
+              return [(source, name, server) for name, server in servers.items()]
+
+          manifest = load_json(".cursor-plugin/plugin.json")
+          servers = []
+          if isinstance(manifest, dict):
+              name = manifest.get("name", "")
+              if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", name):
+                  errors.append("plugin.json: name must be lowercase kebab-case")
+
+              for field in ("logo", "skills", "rules", "agents", "commands", "hooks"):
+                  if field not in manifest:
+                      continue
+                  value = manifest[field]
+                  if field == "hooks" and isinstance(value, dict):
+                      continue
+                  if isinstance(value, str):
+                      paths = [value]
+                  elif isinstance(value, list) and field != "hooks":
+                      paths = value
+                  else:
+                      kind = "a path or an inline object" if field == "hooks" else "a path or a list of paths"
+                      errors.append(f"plugin.json: {field} must be {kind}")
+                      continue
+                  for path in paths:
+                      if not isinstance(path, str):
+                          errors.append(f"plugin.json: {field} paths must be strings")
+                          continue
+                      if is_url(path):
+                          if field != "logo":
+                              errors.append(f"plugin.json: {field} must be a path in this repo, not a URL")
+                          continue
+                      check_path(field, path, allow_glob=field in GLOB_FIELDS)
+
+              before = len(errors)
+              if "mcpServers" in manifest:
+                  raw = manifest["mcpServers"]
+                  if not isinstance(raw, (str, dict, list)):
+                      errors.append("plugin.json: mcpServers must be a path, an inline config, or a list of either")
+                  else:
+                      for entry in raw if isinstance(raw, list) else [raw]:
+                          if isinstance(entry, str):
+                              if is_url(entry):
+                                  errors.append("plugin.json: mcpServers must be a path in this repo or an inline config, not a URL")
+                              elif check_path("mcpServers", entry):
+                                  if not os.path.isfile(entry):
+                                      errors.append(f"plugin.json: mcpServers path {entry} must be a file")
+                                  else:
+                                      loaded = load_json(entry)
+                                      if loaded is not None:
+                                          servers += collect_servers(loaded, entry, True)
+                          elif isinstance(entry, dict):
+                              servers += collect_servers(entry, "plugin.json mcpServers", False)
+                          else:
+                              errors.append("plugin.json: mcpServers entries must be a path or an inline config")
+              elif os.path.isfile("mcp.json"):
+                  loaded = load_json("mcp.json")
+                  if loaded is not None:
+                      servers = collect_servers(loaded, "mcp.json", True)
+              elif os.path.exists("mcp.json"):
+                  errors.append("mcp.json must be a file")
+              if not servers and len(errors) == before:
+                  errors.append("no MCP servers defined in mcp.json or plugin.json mcpServers")
+
+              # This plugin authenticates with OAuth sign-in, so it must never ship a
+              # token or a local command. Cursor's plugin format allows headers, env,
+              # and ${VAR} placeholders, but they are banned here on purpose. Don't
+              # relax this check to fix a failure.
+              # Installed users break whenever the address changes, so only the one
+              # production address is allowed. Change PRODUCTION_URL only on purpose.
+              for source, name, server in servers:
+                  if not isinstance(server, dict):
+                      errors.append(f"{source}: server {name} must be a JSON object")
+                      continue
+                  if server.get("url") != PRODUCTION_URL:
+                      errors.append(f"{source}: server {name} url must be {PRODUCTION_URL}")
+                  if any(key in server for key in ("headers", "env", "command", "args")) or "${" in json.dumps(server):
+                      errors.append(f"{source}: server {name} must not set headers, env, command, args, or variable placeholders")
+          elif manifest is not None:
+              errors.append(".cursor-plugin/plugin.json must be a JSON object")
+
+          for error in errors:
+              print("::error::" + " ".join(error.splitlines()))
+          if errors:
+              sys.exit(1)
+          print("Plugin manifest and MCP config are valid.")
+          EOF
