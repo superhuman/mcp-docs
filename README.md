@@ -46,4 +46,4 @@ An agent can work with your docs, pages, tables, views, charts, formulas, contro
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

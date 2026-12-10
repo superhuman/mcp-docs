@@ -8,7 +8,8 @@
   },
   "homepage": "https://help.superhuman.com/hc/en-us/articles/46210076980365-Connect-to-the-Superhuman-Docs-MCP",
   "repository": "https://github.com/superhuman/mcp-docs",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["superhuman", "docs", "tables", "knowledge", "mcp"],
-  "logo": "assets/logo.png"
+  "logo": "assets/logo.png",
+  "mcpServers": "mcp_config.json"
 }
