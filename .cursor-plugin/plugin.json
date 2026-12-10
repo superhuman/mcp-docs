@@ -10,5 +10,6 @@
   "repository": "https://github.com/superhuman/mcp-docs",
   "license": "MIT",
   "keywords": ["superhuman", "docs", "tables", "knowledge", "mcp"],
-  "logo": "assets/logo.png"
+  "logo": "assets/logo.png",
+  "mcpServers": "mcp_config.json"
 }

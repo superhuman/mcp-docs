@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "superhuman-docs": {
+    "docs": {
       "url": "https://docs.superhuman.com/apis/mcp"
     }
   }
