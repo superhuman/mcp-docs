@@ -3,7 +3,7 @@
   "name": "superhuman-docs",
   "displayName": "Superhuman Docs",
   "version": "1.0.0",
-  "description": "Search, read, and update your Superhuman Docs: pages, tables, formulas, and more.",
+  "description": "Connect Antigravity directly to Superhuman Docs, where it can search, read, and update your docs, pages, and tables on your behalf. Instead of switching between tools, ask Antigravity to find a project doc, add rows to a tracker, build out a new page, or pull data from a table. All through natural conversation. No copy-pasting, no tab-switching.",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "Search my Superhuman Docs for recent project specs",

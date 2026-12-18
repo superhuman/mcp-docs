@@ -2,7 +2,7 @@
   "name": "superhuman-docs",
   "displayName": "Superhuman Docs",
   "version": "1.0.0",
-  "description": "Search, read, and update your Superhuman Docs from Cursor: pages, tables, formulas, and more.",
+  "description": "Connect Cursor directly to Superhuman Docs, where it can search, read, and update your docs, pages, and tables on your behalf. Instead of switching between tools, ask Cursor to find a project doc, add rows to a tracker, build out a new page, or pull data from a table. All through natural conversation. No copy-pasting, no tab-switching.",
   "author": {
     "name": "Superhuman"
   },
